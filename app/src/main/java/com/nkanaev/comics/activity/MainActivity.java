@@ -1,6 +1,11 @@
 package com.nkanaev.comics.activity;
 
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
 import android.view.MenuItem;
 import android.content.res.Configuration;
 import android.support.v4.app.Fragment;
@@ -13,6 +18,7 @@ import android.support.v7.app.ActionBarDrawerToggle;
 import android.support.v7.widget.Toolbar;
 import android.support.design.widget.NavigationView;
 import android.support.design.widget.NavigationView.OnNavigationItemSelectedListener;
+import android.widget.Toast;
 
 import com.squareup.picasso.Picasso;
 import com.mikepenz.aboutlibraries.LibsBuilder;
@@ -24,13 +30,15 @@ import com.nkanaev.comics.fragment.LibraryFragment;
 import com.nkanaev.comics.R;
 import com.nkanaev.comics.managers.LocalCoverHandler;
 
+import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 
 
 public class MainActivity extends AppCompatActivity {
-    private final static String  CURRENT_MENU_ITEM = "STATE::CURRENT_NAV_ITEM";
+    private final static String CURRENT_MENU_ITEM = "STATE::CURRENT_NAV_ITEM";
+    private static final int REQUEST_STORAGE_PERMISSION = 1001;
 
     private DrawerLayout mDrawerLayout;
     private ActionBarDrawerToggle mDrawerToggle;
@@ -68,6 +76,7 @@ public class MainActivity extends AppCompatActivity {
             setFragment(new LibraryFragment());
             mCurrentNavItem = R.id.drawer_menu_library;
             navigationView.getMenu().findItem(mCurrentNavItem).setChecked(true);
+            checkStoragePermissions();
         }
         else {
             FragmentManager fragmentManager = getSupportFragmentManager();
@@ -77,6 +86,67 @@ public class MainActivity extends AppCompatActivity {
             mCurrentNavItem = savedInstanceState.getInt(CURRENT_MENU_ITEM);
 
             navigationView.getMenu().findItem(mCurrentNavItem).setChecked(true);
+        }
+    }
+
+    private void checkStoragePermissions() {
+        if (Build.VERSION.SDK_INT >= 30) { // Android 11+ (All Files Access)
+            try {
+                Method isManager = Environment.class.getMethod("isExternalStorageManager");
+                boolean granted = (Boolean) isManager.invoke(null);
+                if (!granted) {
+                    try {
+                        Intent intent = new Intent("android.settings.MANAGE_APP_ALL_FILES_ACCESS_PERMISSION");
+                        intent.setData(Uri.parse("package:" + getPackageName()));
+                        startActivityForResult(intent, REQUEST_STORAGE_PERMISSION);
+                    } catch (Exception e) {
+                        Intent intent = new Intent("android.settings.MANAGE_ALL_FILES_ACCESS_PERMISSION");
+                        startActivityForResult(intent, REQUEST_STORAGE_PERMISSION);
+                    }
+                }
+            } catch (Exception e) {
+                e.printStackTrace();
+            }
+        } else if (Build.VERSION.SDK_INT >= 23) { // Android 6.0 - 10
+            try {
+                String permission = "android.permission.READ_EXTERNAL_STORAGE";
+                Method checkPerm = getClass().getMethod("checkSelfPermission", String.class);
+                int status = (Integer) checkPerm.invoke(this, permission);
+                if (status != PackageManager.PERMISSION_GRANTED) {
+                    Method reqPerm = getClass().getMethod("requestPermissions", String[].class, int.class);
+                    reqPerm.invoke(this, new Object[]{new String[]{permission}, REQUEST_STORAGE_PERMISSION});
+                }
+            } catch (Exception e) {
+                e.printStackTrace();
+            }
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_STORAGE_PERMISSION && Build.VERSION.SDK_INT >= 30) {
+            try {
+                Method isManager = Environment.class.getMethod("isExternalStorageManager");
+                boolean granted = (Boolean) isManager.invoke(null);
+                if (granted) {
+                    recreate();
+                } else {
+                    Toast.makeText(this, "All files access is needed to read .cbz/.cbr comics.", Toast.LENGTH_LONG).show();
+                }
+            } catch (Exception e) {
+                e.printStackTrace();
+            }
+        }
+    }
+
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        if (requestCode == REQUEST_STORAGE_PERMISSION) {
+            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                recreate();
+            } else {
+                Toast.makeText(this, "Storage permission is required to read comics.", Toast.LENGTH_LONG).show();
+            }
         }
     }
 
@@ -184,14 +254,12 @@ public class MainActivity extends AppCompatActivity {
                 })
                 .fragment();
     }
-
     @Override
     public void onBackPressed() {
         if (!popFragment()) {
             finish();
         }
     }
-
     @Override
     public boolean onSupportNavigateUp() {
         if (!popFragment()) {

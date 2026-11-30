@@ -20,6 +20,29 @@ public class Scanner extends AsyncTask<Void, Void, Void> {
         mDirIterator = new DirectoryIterator(rootDir);
     }
 
+    private boolean isSeriesFolderWithCoverOnly(File dir) {
+        if (!dir.isDirectory()) return false;
+        File[] children = dir.listFiles();
+        if (children == null) return true;
+
+        int imageCount = 0;
+        boolean hasArchiveOrSubdir = false;
+
+        for (File child : children) {
+            String name = child.getName().toLowerCase();
+            if (child.isDirectory() || Utils.isArchive(name)) {
+                hasArchiveOrSubdir = true;
+            } else if (Utils.isImage(name)) {
+                // Ignore custom folder cover files
+                if (!name.matches("^(cover|folder)\\.(jpg|jpeg|png|webp)$")) {
+                    imageCount++;
+                }
+            }
+        }
+        // Skip treating this folder as a comic book if it holds archives/subfolders or has no comic pages
+        return hasArchiveOrSubdir || imageCount == 0;
+    }
+
     @Override
     protected Void doInBackground(Void... params) {
         ArrayList<Comic> allComics = mStorage.listComics();
@@ -30,6 +53,11 @@ public class Scanner extends AsyncTask<Void, Void, Void> {
 
         for (File file : mDirIterator) {
             if (isCancelled()) return null;
+
+            // Do not index series folders that only contain archives + cover.png
+            if (file.isDirectory() && isSeriesFolderWithCoverOnly(file)) {
+                continue;
+            }
 
             if (dirComics.containsKey(file)) {
                 dirComics.remove(file);
@@ -73,7 +101,10 @@ public class Scanner extends AsyncTask<Void, Void, Void> {
         public File next() {
             File f = mFiles.pop();
             if (f.isDirectory()) {
-                mFiles.addAll(Arrays.asList(f.listFiles()));
+                File[] children = f.listFiles();
+                if (children != null) {
+                    mFiles.addAll(Arrays.asList(children));
+                }
             }
             return f;
         }

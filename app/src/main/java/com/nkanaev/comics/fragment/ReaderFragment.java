@@ -9,8 +9,11 @@ import android.os.Bundle;
 import android.content.Context;
 import android.support.v7.app.ActionBar;
 import android.support.v7.app.AppCompatActivity;
+import android.support.v7.widget.Toolbar;
 import android.util.SparseArray;
 import android.view.*;
+import android.view.animation.AccelerateInterpolator;
+import android.view.animation.DecelerateInterpolator;
 import android.widget.*;
 import android.support.v4.app.Fragment;
 import android.support.v4.view.ViewPager;
@@ -30,8 +33,13 @@ import com.nkanaev.comics.parsers.Parser;
 import com.squareup.picasso.*;
 
 import java.io.File;
+import java.io.FileFilter;
 import java.lang.ref.WeakReference;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 
 
 public class ReaderFragment extends Fragment implements View.OnTouchListener {
@@ -48,6 +56,8 @@ public class ReaderFragment extends Fragment implements View.OnTouchListener {
     private LinearLayout mPageNavLayout;
     private SeekBar mPageSeekBar;
     private TextView mPageNavTextView;
+    private ImageButton mPrevChapterButton;
+    private ImageButton mNextChapterButton;
     private ComicPagerAdapter mPagerAdapter;
     private WebtoonAdapter mWebtoonAdapter;
     private SharedPreferences mPreferences;
@@ -65,7 +75,12 @@ public class ReaderFragment extends Fragment implements View.OnTouchListener {
     private LocalComicHandler mComicHandler;
     private SparseArray<Target> mTargets = new SparseArray<>();
 
+    private Mode mMode;
     private Comic mComic;
+    private Comic mPrevComic;
+    private Comic mNextComic;
+    private File mPrevFile;
+    private File mNextFile;
 
     public enum Mode {
         MODE_LIBRARY,
@@ -102,17 +117,20 @@ public class ReaderFragment extends Fragment implements View.OnTouchListener {
         super.onCreate(savedInstanceState);
 
         Bundle bundle = getArguments();
-        Mode mode = (Mode) bundle.getSerializable(PARAM_MODE);
+        mMode = (Mode) bundle.getSerializable(PARAM_MODE);
 
         File file = null;
-        if (mode == Mode.MODE_LIBRARY) {
+        if (mMode == Mode.MODE_LIBRARY) {
             int comicId = bundle.getInt(PARAM_HANDLER);
-            mComic = Storage.getStorage(getActivity()).getComic(comicId);
+            Storage storage = Storage.getStorage(getActivity());
+            mComic = storage.getComic(comicId);
             file = mComic.getFile();
             mCurrentPage = mComic.getCurrentPage();
+            findAdjacentLibraryComics(storage, mComic);
         }
-        else if (mode == Mode.MODE_BROWSER) {
+        else if (mMode == Mode.MODE_BROWSER) {
             file = (File) bundle.getSerializable(PARAM_HANDLER);
+            findAdjacentBrowserFiles(file);
         }
         mParser = ParserFactory.create(file);
         mFilename = file.getName();
@@ -120,8 +138,11 @@ public class ReaderFragment extends Fragment implements View.OnTouchListener {
         mCurrentPage = Math.max(1, Math.min(mCurrentPage, mParser.numPages()));
 
         mComicHandler = new LocalComicHandler(mParser);
+        int maxMemory = (int) (Runtime.getRuntime().maxMemory());
+        int cacheSize = maxMemory / 6;
         mPicasso = new Picasso.Builder(getActivity())
                 .addRequestHandler(mComicHandler)
+                .memoryCache(new LruCache(cacheSize))
                 .build();
         mPagerAdapter = new ComicPagerAdapter();
         mWebtoonAdapter = new WebtoonAdapter();
@@ -151,11 +172,110 @@ public class ReaderFragment extends Fragment implements View.OnTouchListener {
         setHasOptionsMenu(true);
     }
 
+    private void findAdjacentLibraryComics(Storage storage, Comic current) {
+        File parentDir = current.getFile().getParentFile();
+        if (parentDir == null) return;
+
+        ArrayList<Comic> seriesComics = storage.listComics(parentDir.getAbsolutePath());
+        Collections.sort(seriesComics);
+
+        for (int i = 0; i < seriesComics.size(); i++) {
+            if (seriesComics.get(i).getId() == current.getId()) {
+                if (i > 0) mPrevComic = seriesComics.get(i - 1);
+                if (i < seriesComics.size() - 1) mNextComic = seriesComics.get(i + 1);
+                break;
+            }
+        }
+    }
+
+    private void findAdjacentBrowserFiles(File currentFile) {
+        File parentDir = currentFile.getParentFile();
+        if (parentDir == null || !parentDir.canRead()) return;
+
+        File[] files = parentDir.listFiles(new FileFilter() {
+            @Override
+            public boolean accept(File f) {
+                if (!f.isFile()) return false;
+                String name = f.getName().toLowerCase();
+                return name.endsWith(".cbz") || name.endsWith(".cbr")
+                        || name.endsWith(".zip") || name.endsWith(".rar");
+            }
+        });
+
+        if (files == null) return;
+        List<File> sortedFiles = new ArrayList<>(Arrays.asList(files));
+        Collections.sort(sortedFiles);
+
+        for (int i = 0; i < sortedFiles.size(); i++) {
+            if (sortedFiles.get(i).equals(currentFile)) {
+                if (i > 0) mPrevFile = sortedFiles.get(i - 1);
+                if (i < sortedFiles.size() - 1) mNextFile = sortedFiles.get(i + 1);
+                break;
+            }
+        }
+    }
+
+    private boolean hasPreviousChapter() {
+        return mPrevComic != null || mPrevFile != null;
+    }
+
+    private boolean hasNextChapter() {
+        return mNextComic != null || mNextFile != null;
+    }
+
+    private void openPreviousChapter() {
+        if (!hasPreviousChapter()) return;
+        if (mComic != null) mComic.setCurrentPage(getCurrentPage());
+
+        ReaderFragment prevFragment = (mMode == Mode.MODE_LIBRARY)
+                ? ReaderFragment.create(mPrevComic.getId())
+                : ReaderFragment.create(mPrevFile);
+        swapReaderFragment(prevFragment);
+    }
+
+    private void openNextChapter() {
+        if (!hasNextChapter()) return;
+        if (mComic != null) mComic.setCurrentPage(getCurrentPage());
+
+        ReaderFragment nextFragment = (mMode == Mode.MODE_LIBRARY)
+                ? ReaderFragment.create(mNextComic.getId())
+                : ReaderFragment.create(mNextFile);
+        swapReaderFragment(nextFragment);
+    }
+
+    private void swapReaderFragment(ReaderFragment newFragment) {
+        getActivity().getSupportFragmentManager()
+                .beginTransaction()
+                .replace(R.id.content_frame_reader, newFragment)
+                .commit();
+    }
+
     @Override
     public View onCreateView(LayoutInflater inflater, ViewGroup container, Bundle savedInstanceState) {
         final View view = inflater.inflate(R.layout.fragment_reader, container, false);
 
         mPageNavLayout = (LinearLayout) view.findViewById(R.id.pageNavLayout);
+        mPageNavTextView = (TextView) mPageNavLayout.findViewById(R.id.pageNavTextView);
+        mPrevChapterButton = (ImageButton) mPageNavLayout.findViewById(R.id.prevChapterButton);
+        mNextChapterButton = (ImageButton) mPageNavLayout.findViewById(R.id.nextChapterButton);
+
+        mPrevChapterButton.setEnabled(hasPreviousChapter());
+        mPrevChapterButton.setAlpha(hasPreviousChapter() ? 1.0f : 0.3f);
+        mPrevChapterButton.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                openPreviousChapter();
+            }
+        });
+
+        mNextChapterButton.setEnabled(hasNextChapter());
+        mNextChapterButton.setAlpha(hasNextChapter() ? 1.0f : 0.3f);
+        mNextChapterButton.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                openNextChapter();
+            }
+        });
         mPageSeekBar = (SeekBar) mPageNavLayout.findViewById(R.id.pageSeekBar);
         mPageSeekBar.setMax(mParser.numPages() - 1);
         mPageSeekBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
@@ -164,19 +284,15 @@ public class ReaderFragment extends Fragment implements View.OnTouchListener {
                 if (fromUser)
                     setCurrentPage(progress + 1);
             }
-
             @Override
             public void onStartTrackingTouch(SeekBar seekBar) {
                 mPicasso.pauseTag(ReaderFragment.this.getActivity());
             }
-
             @Override
             public void onStopTrackingTouch(SeekBar seekBar) {
                 mPicasso.resumeTag(ReaderFragment.this.getActivity());
             }
         });
-        mPageNavTextView = (TextView) mPageNavLayout.findViewById(R.id.pageNavTextView);
-
         mViewPager = (ViewPager) view.findViewById(R.id.viewPager);
         mViewPager.setAdapter(mPagerAdapter);
         mViewPager.setOffscreenPageLimit(3);
@@ -189,13 +305,18 @@ public class ReaderFragment extends Fragment implements View.OnTouchListener {
                 }
             }
         });
-
         mWebtoonListView = (ListView) view.findViewById(R.id.webtoonListView);
         mWebtoonListView.setAdapter(mWebtoonAdapter);
         mWebtoonListView.setOnTouchListener(this);
         mWebtoonListView.setOnScrollListener(new AbsListView.OnScrollListener() {
             @Override
-            public void onScrollStateChanged(AbsListView view, int scrollState) {}
+            public void onScrollStateChanged(AbsListView view, int scrollState) {
+                if (scrollState == SCROLL_STATE_FLING) {
+                    mPicasso.pauseTag(ReaderFragment.this.getActivity());
+                } else {
+                    mPicasso.resumeTag(ReaderFragment.this.getActivity());
+                }
+            }
 
             @Override
             public void onScroll(AbsListView view, int firstVisibleItem, int visibleItemCount, int totalItemCount) {
@@ -204,7 +325,6 @@ public class ReaderFragment extends Fragment implements View.OnTouchListener {
                 }
             }
         });
-
         if (Utils.isKitKatOrLater()) {
             Resources resources = getActivity().getResources();
             int resourceId = resources.getIdentifier("navigation_bar_height", "dimen", "android");
@@ -215,19 +335,15 @@ public class ReaderFragment extends Fragment implements View.OnTouchListener {
                 mPageNavLayout.setLayoutParams(params);
             }
         }
-
         applyReaderMode();
-
         if (mCurrentPage != -1) {
             setCurrentPage(mCurrentPage);
             mCurrentPage = -1;
         }
         setFullscreen(true);
         getActivity().setTitle(mFilename);
-
         return view;
     }
-
     private void applyReaderMode() {
         if (mIsWebtoonMode) {
             mViewPager.setVisibility(View.GONE);
@@ -237,16 +353,13 @@ public class ReaderFragment extends Fragment implements View.OnTouchListener {
             mViewPager.setVisibility(View.VISIBLE);
         }
     }
-
     @Override
     public void onCreateOptionsMenu(Menu menu, MenuInflater inflater) {
         inflater.inflate(R.menu.reader, menu);
-
         MenuItem webtoonItem = menu.findItem(R.id.view_mode_webtoon);
         if (webtoonItem != null) {
             webtoonItem.setChecked(mIsWebtoonMode);
         }
-
         switch (mPageViewMode) {
             case ASPECT_FILL:
                 menu.findItem(R.id.view_mode_aspect_fill).setChecked(true);
@@ -259,7 +372,6 @@ public class ReaderFragment extends Fragment implements View.OnTouchListener {
                 break;
         }
     }
-
     @Override
     public void onPause() {
         if (mComic != null) {
@@ -267,7 +379,6 @@ public class ReaderFragment extends Fragment implements View.OnTouchListener {
         }
         super.onPause();
     }
-
     @Override
     public void onDestroy() {
         try {
@@ -282,7 +393,7 @@ public class ReaderFragment extends Fragment implements View.OnTouchListener {
     @Override
     public boolean onTouch(View v, MotionEvent event) {
         mGestureDetector.onTouchEvent(event);
-        return false; // Return false so ListView vertical scrolling is not blocked
+        return false;
     }
     public int getCurrentPage() {
         if (mIsWebtoonMode && mWebtoonListView != null) {
@@ -328,45 +439,80 @@ public class ReaderFragment extends Fragment implements View.OnTouchListener {
         mPageNavTextView.setText(navPage);
         mPageSeekBar.setProgress(page - 1);
     }
+    private static class WebtoonViewHolder {
+        ImageView imageView;
+        ProgressBar progressBar;
+    }
+
     private class WebtoonAdapter extends BaseAdapter {
+        private static final int PRELOAD_AHEAD = 3;
+
         @Override
         public int getCount() {
             return mParser.numPages();
         }
+
         @Override
         public Object getItem(int position) {
             return position;
         }
+
         @Override
         public long getItemId(int position) {
             return position;
         }
+
         @Override
         public View getView(int position, View convertView, ViewGroup parent) {
+            final WebtoonViewHolder holder;
             if (convertView == null) {
                 convertView = LayoutInflater.from(getActivity())
                         .inflate(R.layout.fragment_reader_webtoon_page, parent, false);
+                holder = new WebtoonViewHolder();
+                holder.imageView = (ImageView) convertView.findViewById(R.id.webtoonImageView);
+                holder.progressBar = (ProgressBar) convertView.findViewById(R.id.webtoonProgressBar);
+                convertView.setTag(holder);
+            } else {
+                holder = (WebtoonViewHolder) convertView.getTag();
+                mPicasso.cancelRequest(holder.imageView);
             }
-            final ImageView imageView = (ImageView) convertView.findViewById(R.id.webtoonImageView);
-            final ProgressBar progressBar = (ProgressBar) convertView.findViewById(R.id.webtoonProgressBar);
-            imageView.setVisibility(View.GONE);
-            progressBar.setVisibility(View.VISIBLE);
-            int screenWidth = getResources().getDisplayMetrics().widthPixels;
+
+            holder.imageView.setVisibility(View.GONE);
+            holder.progressBar.setVisibility(View.VISIBLE);
+
+            final int screenWidth = getResources().getDisplayMetrics().widthPixels;
+
             mPicasso.load(mComicHandler.getPageUri(position))
                     .resize(screenWidth, 0)
                     .onlyScaleDown()
+                    .config(Bitmap.Config.RGB_565)
                     .tag(getActivity())
-                    .into(imageView, new Callback() {
+                    .into(holder.imageView, new Callback() {
                         @Override
                         public void onSuccess() {
-                            progressBar.setVisibility(View.GONE);
-                            imageView.setVisibility(View.VISIBLE);
+                            holder.progressBar.setVisibility(View.GONE);
+                            holder.imageView.setVisibility(View.VISIBLE);
                         }
+
                         @Override
                         public void onError() {
-                            progressBar.setVisibility(View.GONE);
+                            holder.progressBar.setVisibility(View.GONE);
                         }
                     });
+
+            // Preload the next 3 pages in the background
+            for (int i = 1; i <= PRELOAD_AHEAD; i++) {
+                int nextPos = position + i;
+                if (nextPos < mParser.numPages()) {
+                    mPicasso.load(mComicHandler.getPageUri(nextPos))
+                            .resize(screenWidth, 0)
+                            .onlyScaleDown()
+                            .config(Bitmap.Config.RGB_565)
+                            .tag(getActivity())
+                            .fetch();
+                }
+            }
+
             return convertView;
         }
     }
@@ -471,12 +617,22 @@ public class ReaderFragment extends Fragment implements View.OnTouchListener {
                 return true;
             }
             float x = e.getX();
-            if (x < (float) mViewPager.getWidth() / 3)
-                setCurrentPage(getCurrentPage() - 1);
-            else if (x > (float) mViewPager.getWidth() / 3 * 2)
-                setCurrentPage(getCurrentPage() + 1);
-            else
+            int current = getCurrentPage();
+            if (x < (float) mViewPager.getWidth() / 3) {
+                if (current > 1) {
+                    setCurrentPage(current - 1);
+                } else if (hasPreviousChapter()) {
+                    openPreviousChapter();
+                }
+            } else if (x > (float) mViewPager.getWidth() / 3 * 2) {
+                if (current < mParser.numPages()) {
+                    setCurrentPage(current + 1);
+                } else if (hasNextChapter()) {
+                    openNextChapter();
+                }
+            } else {
                 setFullscreen(false, true);
+            }
             return true;
         }
     }
@@ -494,15 +650,73 @@ public class ReaderFragment extends Fragment implements View.OnTouchListener {
     private ActionBar getActionBar() {
         return ((AppCompatActivity)getActivity()).getSupportActionBar();
     }
+    private int getStatusBarHeight() {
+        int result = 0;
+        int resourceId = getResources().getIdentifier("status_bar_height", "dimen", "android");
+        if (resourceId > 0) {
+            result = getResources().getDimensionPixelSize(resourceId);
+        }
+        return result;
+    }
     private void setFullscreen(boolean fullscreen) {
         setFullscreen(fullscreen, false);
     }
-    private void setFullscreen(boolean fullscreen, boolean animated) {
+    private void setFullscreen(boolean fullscreen, final boolean animated) {
         mIsFullscreen = fullscreen;
-        ActionBar actionBar = getActionBar();
+
+        final Toolbar toolbar = (Toolbar) getActivity().findViewById(R.id.toolbar_reader);
         View activeView = mIsWebtoonMode ? mWebtoonListView : mViewPager;
+        final int duration = animated ? 220 : 0;
+
         if (fullscreen) {
-            if (actionBar != null) actionBar.hide();
+            if (toolbar != null) {
+                toolbar.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (!mIsFullscreen) return;
+                        int toolbarHeight = toolbar.getHeight() > 0 ? toolbar.getHeight() : 200;
+                        int hideY = -toolbarHeight;
+
+                        if (duration == 0) {
+                            toolbar.setTranslationY(hideY);
+                            toolbar.setVisibility(View.INVISIBLE);
+                        } else {
+                            toolbar.animate()
+                                    .translationY(hideY)
+                                    .setDuration(duration)
+                                    .setInterpolator(new AccelerateInterpolator())
+                                    .withEndAction(new Runnable() {
+                                        @Override
+                                        public void run() {
+                                            if (mIsFullscreen) {
+                                                toolbar.setVisibility(View.INVISIBLE);
+                                            }
+                                        }
+                                    })
+                                    .start();
+                        }
+                    }
+                });
+            }
+
+            if (duration == 0) {
+                mPageNavLayout.setAlpha(0f);
+                mPageNavLayout.setVisibility(View.INVISIBLE);
+            } else {
+                mPageNavLayout.animate()
+                        .alpha(0f)
+                        .setDuration(duration)
+                        .withEndAction(new Runnable() {
+                            @Override
+                            public void run() {
+                                if (mIsFullscreen) {
+                                    mPageNavLayout.setVisibility(View.INVISIBLE);
+                                }
+                            }
+                        })
+                        .start();
+            }
+
             int flag =
                     View.SYSTEM_UI_FLAG_LAYOUT_STABLE
                             | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
@@ -513,10 +727,33 @@ public class ReaderFragment extends Fragment implements View.OnTouchListener {
                 flag |= View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY;
             }
             if (activeView != null) activeView.setSystemUiVisibility(flag);
-            mPageNavLayout.setVisibility(View.INVISIBLE);
         }
         else {
-            if (actionBar != null) actionBar.show();
+            if (toolbar != null) {
+                toolbar.animate().cancel();
+                int toolbarHeight = toolbar.getHeight() > 0 ? toolbar.getHeight() : 200;
+
+                if (toolbar.getVisibility() != View.VISIBLE) {
+                    toolbar.setTranslationY(-toolbarHeight);
+                    toolbar.setVisibility(View.VISIBLE);
+                }
+                toolbar.animate()
+                        .translationY(0f) // Flush right against the bottom of the notification bar
+                        .setDuration(duration)
+                        .setInterpolator(new DecelerateInterpolator())
+                        .start();
+            }
+
+            mPageNavLayout.animate().cancel();
+            if (mPageNavLayout.getVisibility() != View.VISIBLE) {
+                mPageNavLayout.setAlpha(0f);
+                mPageNavLayout.setVisibility(View.VISIBLE);
+            }
+            mPageNavLayout.animate()
+                    .alpha(1f)
+                    .setDuration(duration)
+                    .start();
+
             int flag =
                     View.SYSTEM_UI_FLAG_LAYOUT_STABLE
                             | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN;
@@ -524,9 +761,9 @@ public class ReaderFragment extends Fragment implements View.OnTouchListener {
                 flag |= View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
             }
             if (activeView != null) activeView.setSystemUiVisibility(flag);
-            mPageNavLayout.setVisibility(View.VISIBLE);
         }
     }
+
     private boolean isFullscreen() {
         return mIsFullscreen;
     }

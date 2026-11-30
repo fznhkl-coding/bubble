@@ -227,7 +227,7 @@ public class LibraryFragment extends Fragment
 
             ImageView groupImageView = (ImageView)convertView.findViewById(R.id.card_group_imageview);
 
-            mPicasso.load(LocalCoverHandler.getComicCoverUri(comic))
+            mPicasso.load(LocalCoverHandler.getFolderCoverUri(comic))
                     .into(groupImageView);
 
             TextView tv = (TextView) convertView.findViewById(R.id.comic_group_folder);
