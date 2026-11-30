@@ -17,7 +17,7 @@
             </group>
             <item
                 android:id="@+id/view_mode_webtoon"
-                android:title="Webtoon Mode (Vertical)"
+                android:title="@string/action_view_mode_webtoon"
                 android:checkable="true"/>
         </menu>
     </item>

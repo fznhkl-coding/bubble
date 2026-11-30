@@ -1,4 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Bubble</string>
+    <string name="app_name">버블</string>
+    <string name="action_refresh">새로고침</string>
+    <string name="action_settings">설정</string>
+    <string name="action_view_mode">보기 방식</string>
+    <string name="action_view_mode_aspect_fill">측면 채우기</string>
+    <string name="action_view_mode_aspect_fit">측면 핏</string>
+    <string name="action_view_mode_fit_width">적합 너비</string>
+    <string name="app_description"><![CDATA[
+        안드로이드 만화 리더기<br/>
+        Github의 있는 <a href="https://github.com/GDXN/bubble>GDXN의 Bubble</a> 포크입니다.
+        ]]></string>
+    <string name="browser_search_hint">검색어를 입력해주세요.</string>
+    <string name="directory_picker_cancel">취소</string>
+    <string name="directory_picker_confirm">선택</string>
+    <string name="directory_picker_header">라이브러리 디랙터리 설정하세요</string>
+    <string name="drawer_close">내비게이션 서랍 닫기</string>
+    <string name="drawer_open">내비게이션 서랍 열기</string>
+    <string name="menu_about">대하여</string>
+    <string name="menu_browser">브라우저</string>
+    <string name="menu_browser_filter">필터</string>
+    <string name="menu_browser_filter_all">모두</string>
+    <string name="menu_browser_filter_read">읽음</string>
+    <string name="menu_browser_filter_unread">안 읽음</string>
+    <string name="menu_library">라이브러리</string>
+    <string name="search">검색</string>
+    <string name="reload">다시 불러오기</string>
+    <string name="action_view_mode_webtoon">웹툰 모드 (세로형)</string>
 </resources>
