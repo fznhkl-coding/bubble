@@ -2,6 +2,7 @@ package com.nkanaev.comics.view;
 
 import android.app.Dialog;
 import android.content.Context;
+import android.os.Environment;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -13,6 +14,7 @@ import java.io.FileFilter;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.List;
 
 
 public class DirectorySelectDialog
@@ -23,10 +25,13 @@ public class DirectorySelectDialog
     private OnDirectorySelectListener mListener;
     private ListView mListView;
     private TextView mTitleTextView;
-    private File mRootDir;
     private File mCurrentDir;
     private File[] mSubdirs;
     private FileFilter mDirectoryFilter;
+
+    private DirectoryListAdapter mAdapter;
+    private List<File> mStorageRoots;
+    private boolean mShowingStorageRoots = false;
 
     public interface OnDirectorySelectListener {
         public void onDirectorySelect(File file);
@@ -43,31 +48,76 @@ public class DirectorySelectDialog
         mSetButton.setOnClickListener(this);
         mCancelButton.setOnClickListener(this);
 
-        mListView.setAdapter(new DirectoryListAdapter());
+        mStorageRoots = getStorageRoots();
+        mAdapter = new DirectoryListAdapter();
+        mListView.setAdapter(mAdapter);
         mListView.setOnItemClickListener(this);
 
         mDirectoryFilter = new FileFilter() {
             public boolean accept(File file) {
-                return file.isDirectory();
+                return file.isDirectory() && !file.isHidden();
             }
         };
     }
 
+    private List<File> getStorageRoots() {
+        List<File> roots = new ArrayList<>();
+        File[] externalFilesDirs = getContext().getExternalFilesDirs(null);
+
+        if (externalFilesDirs != null) {
+            for (File dir : externalFilesDirs) {
+                if (dir != null) {
+                    String path = dir.getAbsolutePath();
+                    int androidDataIndex = path.indexOf("/Android/data/");
+                    if (androidDataIndex != -1) {
+                        File root = new File(path.substring(0, androidDataIndex));
+                        if (root.exists() && root.canRead() && !roots.contains(root)) {
+                            roots.add(root);
+                        }
+                    }
+                }
+            }
+        }
+
+        if (roots.isEmpty()) {
+            roots.add(Environment.getExternalStorageDirectory());
+        }
+        return roots;
+    }
+
+    public void showStorageRoots() {
+        mShowingStorageRoots = true;
+        mCurrentDir = null;
+        mSubdirs = mStorageRoots.toArray(new File[mStorageRoots.size()]);
+        mTitleTextView.setText("Select Storage");
+        mSetButton.setEnabled(false);
+        mAdapter.notifyDataSetChanged();
+    }
+
     public void setCurrentDirectory(File path) {
-        if (mCurrentDir == null) {
-            mRootDir = path;
+        if (path == null || !path.canRead()) {
+            return;
         }
+
+        mShowingStorageRoots = false;
         mCurrentDir = path;
+        mSetButton.setEnabled(true);
 
-        ArrayList<File> subDirs = new ArrayList<>(Arrays.asList(mCurrentDir.listFiles(mDirectoryFilter)));
-        if (!mCurrentDir.getPath().equals(mRootDir.getPath())) {
-            subDirs.add(0, mCurrentDir.getParentFile());
+        File[] files = mCurrentDir.listFiles(mDirectoryFilter);
+        ArrayList<File> subDirs = new ArrayList<>();
+        if (files != null) {
+            subDirs.addAll(Arrays.asList(files));
+            Collections.sort(subDirs);
         }
-        Collections.sort(subDirs);
-        mSubdirs = subDirs.toArray(new File[subDirs.size()]);
 
+        File parent = mStorageRoots.contains(mCurrentDir) ? new File("..") : mCurrentDir.getParentFile();
+        if (parent != null) {
+            subDirs.add(0, parent);
+        }
+
+        mSubdirs = subDirs.toArray(new File[subDirs.size()]);
         mTitleTextView.setText(mCurrentDir.getPath());
-        mListView.requestLayout();
+        mAdapter.notifyDataSetChanged();
     }
 
     public void setOnDirectorySelectListener(OnDirectorySelectListener l) {
@@ -76,7 +126,7 @@ public class DirectorySelectDialog
 
     @Override
     public void onClick(View v) {
-        if (v == mSetButton) {
+        if (v == mSetButton && mCurrentDir != null) {
             if (mListener != null) {
                 mListener.onDirectorySelect(mCurrentDir);
             }
@@ -86,8 +136,12 @@ public class DirectorySelectDialog
 
     @Override
     public void onItemClick(AdapterView<?> parent, View view, int position, long id) {
-        File dir = mSubdirs[position];
-        setCurrentDirectory(dir);
+        File selected = mSubdirs[position];
+        if (!mShowingStorageRoots && position == 0 && mStorageRoots.contains(mCurrentDir)) {
+            showStorageRoots();
+        } else {
+            setCurrentDirectory(selected);
+        }
     }
 
     private class DirectoryListAdapter extends BaseAdapter {
@@ -116,10 +170,15 @@ public class DirectorySelectDialog
             File dir = mSubdirs[position];
             TextView textView = (TextView) convertView.findViewById(R.id.directory_row_text);
 
-            if (position == 0 && !mRootDir.getPath().equals(mCurrentDir.getPath())) {
+            if (mShowingStorageRoots) {
+                if (dir.equals(Environment.getExternalStorageDirectory())) {
+                    textView.setText("Internal Storage");
+                } else {
+                    textView.setText("External Storage (" + dir.getName() + ")");
+                }
+            } else if (position == 0) {
                 textView.setText("..");
-            }
-            else {
+            } else {
                 textView.setText(dir.getName());
             }
 

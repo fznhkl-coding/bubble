@@ -15,6 +15,10 @@
                 <item android:id="@+id/view_mode_fit_width"
                       android:title="@string/action_view_mode_fit_width"/>
             </group>
+            <item
+                android:id="@+id/view_mode_webtoon"
+                android:title="Webtoon Mode (Vertical)"
+                android:checkable="true"/>
         </menu>
     </item>
 </menu>
