@@ -3,6 +3,7 @@ package com.nkanaev.comics.view;
 import android.app.Dialog;
 import android.content.Context;
 import android.os.Environment;
+import android.support.v4.content.ContextCompat;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -62,7 +63,7 @@ public class DirectorySelectDialog
 
     private List<File> getStorageRoots() {
         List<File> roots = new ArrayList<>();
-        File[] externalFilesDirs = getContext().getExternalFilesDirs(null);
+        File[] externalFilesDirs = ContextCompat.getExternalFilesDirs(getContext(), null);
 
         if (externalFilesDirs != null) {
             for (File dir : externalFilesDirs) {
@@ -82,6 +83,29 @@ public class DirectorySelectDialog
         if (roots.isEmpty()) {
             roots.add(Environment.getExternalStorageDirectory());
         }
+
+        // Fallback for Android 4.3 and below (e.g., Samsung Galaxy Grand Quattro on Android 4.1)
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.KITKAT) {
+            String[] legacyPaths = {
+                    "/storage/extSdCard",
+                    "/mnt/extSdCard",
+                    "/storage/sdcard1",
+                    "/mnt/sdcard/external_sd",
+                    "/storage/external_SD"
+            };
+
+            for (String path : legacyPaths) {
+                File sdCard = new File(path);
+                if (sdCard.exists() && sdCard.isDirectory() && sdCard.canRead() && !roots.contains(sdCard)) {
+                    // Ensure it is not empty/unmounted and not a symlink to internal storage
+                    File[] contents = sdCard.listFiles();
+                    if (contents != null && contents.length > 0) {
+                        roots.add(sdCard);
+                    }
+                }
+            }
+        }
+
         return roots;
     }
 
