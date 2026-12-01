@@ -141,4 +141,95 @@ public final class Utils {
     public static File getCacheFile(Context context, String identifier) {
         return new File(context.getExternalCacheDir(), Utils.MD5(identifier));
     }
+
+    public static java.util.List<File> getStorageRoots(Context context) {
+        java.util.List<File> roots = new java.util.ArrayList<>();
+        java.util.Set<String> canonicalPaths = new java.util.HashSet<>();
+
+        addUniqueRoot(roots, canonicalPaths, Environment.getExternalStorageDirectory());
+
+        File[] externalFilesDirs = android.support.v4.content.ContextCompat.getExternalFilesDirs(context, null);
+        if (externalFilesDirs != null) {
+            for (File dir : externalFilesDirs) {
+                if (dir != null) {
+                    String path = dir.getAbsolutePath();
+                    int androidDataIndex = path.indexOf("/Android/data/");
+                    if (androidDataIndex != -1) {
+                        addUniqueRoot(roots, canonicalPaths, new File(path.substring(0, androidDataIndex)));
+                    }
+                }
+            }
+        }
+
+        String[] envVars = {"SECONDARY_STORAGE", "EXTERNAL_SDCARD_STORAGE", "EMMC_STORAGE"};
+        for (String env : envVars) {
+            String value = System.getenv(env);
+            if (value != null && !value.isEmpty()) {
+                for (String path : value.split(":")) {
+                    addUniqueRoot(roots, canonicalPaths, new File(path.trim()));
+                }
+            }
+        }
+
+        java.io.BufferedReader reader = null;
+        try {
+            reader = new java.io.BufferedReader(new java.io.FileReader("/proc/mounts"));
+            String line;
+            while ((line = reader.readLine()) != null) {
+                if (line.contains("vfat") || line.contains("exfat") || line.contains("fuse") || line.contains("sdcardfs")) {
+                    String[] parts = line.split("\\s+");
+                    if (parts.length >= 2) {
+                        String mountPoint = parts[1];
+                        if ((mountPoint.startsWith("/storage/") || mountPoint.startsWith("/mnt/"))
+                                && !mountPoint.contains("/obb")
+                                && !mountPoint.contains("/asec")
+                                && !mountPoint.contains("/secure")
+                                && !mountPoint.contains("/emulated/legacy")) {
+                            addUniqueRoot(roots, canonicalPaths, new File(mountPoint));
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        } finally {
+            if (reader != null) {
+                try { reader.close(); } catch (IOException ignored) {}
+            }
+        }
+
+        String[] legacyPaths = {
+                "/storage/extSdCard", "/mnt/extSdCard", "/storage/sdcard1",
+                "/mnt/sdcard2", "/mnt/sdcard/external_sd", "/storage/external_SD",
+                "/storage/MicroSD", "/mnt/media_rw"
+        };
+        for (String path : legacyPaths) {
+            addUniqueRoot(roots, canonicalPaths, new File(path));
+        }
+
+        return roots;
+    }
+
+    private static void addUniqueRoot(java.util.List<File> roots, java.util.Set<String> canonicalPaths, File dir) {
+        if (dir == null || !dir.exists() || !dir.isDirectory() || !dir.canRead()) {
+            return;
+        }
+        File[] contents = dir.listFiles();
+        if (contents == null || contents.length == 0) {
+            return;
+        }
+        try {
+            File canonical = dir.getCanonicalFile();
+            String canonicalPath = canonical.getAbsolutePath();
+            if (!canonicalPaths.contains(canonicalPath)) {
+                canonicalPaths.add(canonicalPath);
+                roots.add(canonical);
+            }
+        } catch (IOException e) {
+            String absPath = dir.getAbsolutePath();
+            if (!canonicalPaths.contains(absPath)) {
+                canonicalPaths.add(absPath);
+                roots.add(dir);
+            }
+        }
+    }
 }

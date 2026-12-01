@@ -9,13 +9,19 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.*;
 import com.nkanaev.comics.R;
+import com.nkanaev.comics.managers.Utils;
 
+import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileFilter;
+import java.io.FileReader;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 
 public class DirectorySelectDialog
@@ -49,7 +55,7 @@ public class DirectorySelectDialog
         mSetButton.setOnClickListener(this);
         mCancelButton.setOnClickListener(this);
 
-        mStorageRoots = getStorageRoots();
+        mStorageRoots = Utils.getStorageRoots(getContext());;
         mAdapter = new DirectoryListAdapter();
         mListView.setAdapter(mAdapter);
         mListView.setOnItemClickListener(this);
@@ -59,54 +65,6 @@ public class DirectorySelectDialog
                 return file.isDirectory() && !file.isHidden();
             }
         };
-    }
-
-    private List<File> getStorageRoots() {
-        List<File> roots = new ArrayList<>();
-        File[] externalFilesDirs = ContextCompat.getExternalFilesDirs(getContext(), null);
-
-        if (externalFilesDirs != null) {
-            for (File dir : externalFilesDirs) {
-                if (dir != null) {
-                    String path = dir.getAbsolutePath();
-                    int androidDataIndex = path.indexOf("/Android/data/");
-                    if (androidDataIndex != -1) {
-                        File root = new File(path.substring(0, androidDataIndex));
-                        if (root.exists() && root.canRead() && !roots.contains(root)) {
-                            roots.add(root);
-                        }
-                    }
-                }
-            }
-        }
-
-        if (roots.isEmpty()) {
-            roots.add(Environment.getExternalStorageDirectory());
-        }
-
-        // Fallback for Android 4.3 and below (e.g., Samsung Galaxy Grand Quattro on Android 4.1)
-        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.KITKAT) {
-            String[] legacyPaths = {
-                    "/storage/extSdCard",
-                    "/mnt/extSdCard",
-                    "/storage/sdcard1",
-                    "/mnt/sdcard/external_sd",
-                    "/storage/external_SD"
-            };
-
-            for (String path : legacyPaths) {
-                File sdCard = new File(path);
-                if (sdCard.exists() && sdCard.isDirectory() && sdCard.canRead() && !roots.contains(sdCard)) {
-                    // Ensure it is not empty/unmounted and not a symlink to internal storage
-                    File[] contents = sdCard.listFiles();
-                    if (contents != null && contents.length > 0) {
-                        roots.add(sdCard);
-                    }
-                }
-            }
-        }
-
-        return roots;
     }
 
     public void showStorageRoots() {
@@ -195,7 +153,12 @@ public class DirectorySelectDialog
             TextView textView = (TextView) convertView.findViewById(R.id.directory_row_text);
 
             if (mShowingStorageRoots) {
-                if (dir.equals(Environment.getExternalStorageDirectory())) {
+                String internalPath = Environment.getExternalStorageDirectory().getAbsolutePath();
+                try {
+                    internalPath = Environment.getExternalStorageDirectory().getCanonicalPath();
+                } catch (IOException ignored) {}
+
+                if (dir.getAbsolutePath().equals(internalPath)) {
                     textView.setText("Internal Storage");
                 } else {
                     textView.setText("External Storage (" + dir.getName() + ")");

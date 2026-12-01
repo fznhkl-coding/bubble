@@ -50,6 +50,8 @@ public class MainActivity extends AppCompatActivity {
     private int mCurrentNavItem;
     private Picasso mPicasso;
 
+    private LibsFragment mAboutFragment;
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -210,11 +212,15 @@ public class MainActivity extends AppCompatActivity {
     private void setupNavigationView(NavigationView view) {
         view.setNavigationItemSelectedListener(new OnNavigationItemSelectedListener() {
             @Override
-            public boolean onNavigationItemSelected(MenuItem menuItem) {
+            public boolean onNavigationItemSelected(final MenuItem menuItem) {
                 if (mCurrentNavItem == menuItem.getItemId()) {
                     mDrawerLayout.closeDrawers();
                     return true;
                 }
+
+                mCurrentNavItem = menuItem.getItemId();
+                menuItem.setChecked(true);
+                mDrawerLayout.closeDrawers();
 
                 switch (menuItem.getItemId()) {
                     case R.id.drawer_menu_library:
@@ -225,30 +231,41 @@ public class MainActivity extends AppCompatActivity {
                         break;
                     case R.id.drawer_menu_about:
                         setTitle(R.string.menu_about);
-                        setFragment(createAboutFragment());
+                        if (mAboutFragment != null) {
+                            setFragment(mAboutFragment);
+                        } else {
+                            mDrawerLayout.postDelayed(new Runnable() {
+                                @Override
+                                public void run() {
+                                    setFragment(createAboutFragment());
+                                }
+                            }, 200);
+                        }
                         break;
                 }
 
-                mCurrentNavItem = menuItem.getItemId();
-                menuItem.setChecked(true);
-                mDrawerLayout.closeDrawers();
                 return true;
             }
         });
     }
 
     private LibsFragment createAboutFragment() {
+        if (mAboutFragment != null) {
+            return mAboutFragment;
+        }
+
         final List<String> libraryOrder = Arrays.asList("Picasso", "Junrar", "AboutLibraries");
 
-        return new LibsBuilder()
+        mAboutFragment = new LibsBuilder()
                 .withAboutIconShown(true)
                 .withAboutAppName(getString(R.string.app_name))
                 .withAboutDescription(getString(R.string.app_description))
                 .withAboutVersionShown(true)
                 .withAnimations(false)
+                .withAutoDetect(false)
                 .withLicenseShown(true)
                 .withFields(R.string.class.getFields())
-                .withLibraries("Picasso", "Junrar")
+                .withLibraries("Picasso", "Junrar", "AboutLibraries")
                 .withLibraryComparator(new Comparator<Library>() {
                     @Override
                     public int compare(Library l1, Library l2) {
@@ -258,14 +275,8 @@ public class MainActivity extends AppCompatActivity {
                     }
                 })
                 .fragment();
-    }
-    private void openWebLink(Context context, String url) {
-        try {
-            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
-            context.startActivity(intent);
-        } catch (ActivityNotFoundException e) {
-            Toast.makeText(context, "No browser found to open link", Toast.LENGTH_SHORT).show();
-        }
+
+        return mAboutFragment;
     }
     @Override
     public void onBackPressed() {

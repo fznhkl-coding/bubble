@@ -14,17 +14,22 @@ import com.nkanaev.comics.activity.ReaderActivity;
 import com.nkanaev.comics.managers.Utils;
 
 import java.io.File;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
 
 
 public class BrowserFragment extends Fragment
         implements AdapterView.OnItemClickListener {
     private final static String STATE_CURRENT_DIR = "stateCurrentDir";
+    private final static String STATE_SHOWING_ROOTS = "stateShowingRoots";
 
     private ListView mListView;
     private File mCurrentDir;
-    private File mRootDir;
+    private File mCurrentRoot;
+    private List<File> mStorageRoots;
+    private boolean mShowingStorageRoots = false;
     private File[] mSubdirs = new File[]{};
     private TextView mDirTextView;
 
@@ -32,12 +37,22 @@ public class BrowserFragment extends Fragment
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        mRootDir = Environment.getExternalStorageDirectory();
+        mStorageRoots = Utils.getStorageRoots(getActivity());
+        mCurrentRoot = mStorageRoots.get(0);
+
         if (savedInstanceState != null) {
+            mShowingStorageRoots = savedInstanceState.getBoolean(STATE_SHOWING_ROOTS, false);
             mCurrentDir = (File) savedInstanceState.getSerializable(STATE_CURRENT_DIR);
-        }
-        else {
-            mCurrentDir = mRootDir;
+            if (mCurrentDir != null) {
+                for (File root : mStorageRoots) {
+                    if (mCurrentDir.getAbsolutePath().startsWith(root.getAbsolutePath())) {
+                        mCurrentRoot = root;
+                        break;
+                    }
+                }
+            }
+        } else {
+            mCurrentDir = mCurrentRoot;
         }
 
         getActivity().setTitle(R.string.menu_browser);
@@ -52,7 +67,11 @@ public class BrowserFragment extends Fragment
         toolbar.addView(breadcrumbLayout);
         mDirTextView = (TextView) breadcrumbLayout.findViewById(R.id.dir_textview);
 
-        setCurrentDir(mCurrentDir);
+        if (mShowingStorageRoots) {
+            showStorageRoots();
+        } else {
+            setCurrentDir(mCurrentDir);
+        }
 
         mListView = (ListView) view.findViewById(R.id.listview_browser);
         mListView.setAdapter(new DirectoryAdapter());
@@ -64,6 +83,7 @@ public class BrowserFragment extends Fragment
     @Override
     public void onSaveInstanceState(Bundle outState) {
         outState.putSerializable(STATE_CURRENT_DIR, mCurrentDir);
+        outState.putBoolean(STATE_SHOWING_ROOTS, mShowingStorageRoots);
         super.onSaveInstanceState(outState);
     }
 
@@ -75,35 +95,76 @@ public class BrowserFragment extends Fragment
         super.onDestroyView();
     }
 
-    private void setCurrentDir(File dir) {
-        mCurrentDir = dir;
-        ArrayList<File> subdirs = new ArrayList<>();
-        if (!mCurrentDir.getAbsolutePath().equals(mRootDir.getAbsolutePath())) {
-            subdirs.add(mCurrentDir.getParentFile());
+    private void showStorageRoots() {
+        mShowingStorageRoots = true;
+        mCurrentDir = null;
+        mSubdirs = mStorageRoots.toArray(new File[mStorageRoots.size()]);
+
+        if (mListView != null) {
+            mListView.invalidateViews();
         }
-        for (File f : mCurrentDir.listFiles()) {
-            if (f.isDirectory() || Utils.isArchive(f.getName())) {
-                subdirs.add(f);
+        mDirTextView.setText("Storage");
+    }
+
+    private void setCurrentDir(File dir) {
+        if (dir == null || !dir.canRead()) {
+            return;
+        }
+
+        mShowingStorageRoots = false;
+        mCurrentDir = dir;
+
+        for (File root : mStorageRoots) {
+            if (mCurrentDir.getAbsolutePath().startsWith(root.getAbsolutePath())) {
+                mCurrentRoot = root;
+                break;
+            }
+        }
+
+        ArrayList<File> subdirs = new ArrayList<>();
+        File[] files = mCurrentDir.listFiles();
+        if (files != null) {
+            for (File f : files) {
+                if (!f.isHidden() && (f.isDirectory() || Utils.isArchive(f.getName()))) {
+                    subdirs.add(f);
+                }
             }
         }
         Collections.sort(subdirs);
+
+        // Add parent/up navigation at index 0 after sorting
+        File parent = isAtStorageRoot(mCurrentDir) ? new File("..") : mCurrentDir.getParentFile();
+        if (parent != null) {
+            subdirs.add(0, parent);
+        }
+
         mSubdirs = subdirs.toArray(new File[subdirs.size()]);
 
         if (mListView != null) {
             mListView.invalidateViews();
         }
 
-        String relPath = mRootDir.toURI().relativize(mCurrentDir.toURI()).getPath();
+        String relPath = mCurrentRoot.toURI().relativize(mCurrentDir.toURI()).getPath();
         mDirTextView.setText("/" + relPath);
+    }
+
+    private boolean isAtStorageRoot(File dir) {
+        for (File root : mStorageRoots) {
+            if (dir.getAbsolutePath().equals(root.getAbsolutePath())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override
     public void onItemClick(AdapterView<?> parent, View view, int position, long id) {
         File file = mSubdirs[position];
-        if (file.isDirectory()) {
+        if (!mShowingStorageRoots && position == 0 && isAtStorageRoot(mCurrentDir)) {
+            showStorageRoots();
+        } else if (mShowingStorageRoots || file.isDirectory()) {
             setCurrentDir(file);
-        }
-        else {
+        } else {
             Intent intent = new Intent(getActivity(), ReaderActivity.class);
             intent.putExtra(ReaderFragment.PARAM_HANDLER, file);
             intent.putExtra(ReaderFragment.PARAM_MODE, ReaderFragment.Mode.MODE_BROWSER);
@@ -111,20 +172,18 @@ public class BrowserFragment extends Fragment
         }
     }
 
-    private void setIcon(View convertView, File file) {
+    private void setIcon(View convertView, File file, boolean isDirectory) {
         ImageView view = (ImageView) convertView.findViewById(R.id.directory_row_icon);
         int colorRes = R.color.circle_grey;
-        if (file.isDirectory()) {
+        if (isDirectory) {
             view.setImageResource(R.drawable.ic_folder_white_24dp);
-        }
-        else {
+        } else {
             view.setImageResource(R.drawable.ic_file_document_box_white_24dp);
 
             String name = file.getName();
             if (Utils.isZip(name)) {
                 colorRes = R.color.circle_green;
-            }
-            else if (Utils.isRar(name)) {
+            } else if (Utils.isRar(name)) {
                 colorRes = R.color.circle_red;
             }
         }
@@ -158,14 +217,25 @@ public class BrowserFragment extends Fragment
             File file = mSubdirs[position];
             TextView textView = (TextView) convertView.findViewById(R.id.directory_row_text);
 
-            if (position == 0 && !mCurrentDir.getAbsolutePath().equals(mRootDir.getAbsolutePath())) {
-                textView.setText("..");
-            }
-            else {
-                textView.setText(file.getName());
-            }
+            if (mShowingStorageRoots) {
+                String internalPath = Environment.getExternalStorageDirectory().getAbsolutePath();
+                try {
+                    internalPath = Environment.getExternalStorageDirectory().getCanonicalPath();
+                } catch (IOException ignored) {}
 
-            setIcon(convertView, file);
+                if (file.getAbsolutePath().equals(internalPath)) {
+                    textView.setText("Internal Storage");
+                } else {
+                    textView.setText("External Storage (" + file.getName() + ")");
+                }
+                setIcon(convertView, file, true);
+            } else if (position == 0) {
+                textView.setText("..");
+                setIcon(convertView, file, true);
+            } else {
+                textView.setText(file.getName());
+                setIcon(convertView, file, file.isDirectory());
+            }
 
             return convertView;
         }
