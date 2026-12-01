@@ -321,7 +321,19 @@ public class ReaderFragment extends Fragment implements View.OnTouchListener {
             @Override
             public void onScroll(AbsListView view, int firstVisibleItem, int visibleItemCount, int totalItemCount) {
                 if (mIsWebtoonMode && totalItemCount > 0) {
-                    updateNavUI(firstVisibleItem + 1);
+                    int lastVisibleItem = firstVisibleItem + visibleItemCount - 1;
+                    View lastChild = view.getChildAt(visibleItemCount - 1);
+
+                    // Check if the user has scrolled all the way to the bottom edge
+                    boolean atBottom = (lastVisibleItem == totalItemCount - 1)
+                            && lastChild != null
+                            && (lastChild.getBottom() <= view.getHeight());
+
+                    if (atBottom) {
+                        updateNavUI(totalItemCount);
+                    } else {
+                        updateNavUI(firstVisibleItem + 1);
+                    }
                 }
             }
         });
@@ -397,6 +409,14 @@ public class ReaderFragment extends Fragment implements View.OnTouchListener {
     }
     public int getCurrentPage() {
         if (mIsWebtoonMode && mWebtoonListView != null) {
+            int total = mParser.numPages();
+            int visibleCount = mWebtoonListView.getChildCount();
+            if (visibleCount > 0 && mWebtoonListView.getLastVisiblePosition() == total - 1) {
+                View lastChild = mWebtoonListView.getChildAt(visibleCount - 1);
+                if (lastChild != null && lastChild.getBottom() <= mWebtoonListView.getHeight()) {
+                    return total;
+                }
+            }
             return mWebtoonListView.getFirstVisiblePosition() + 1;
         }
         return mViewPager.getCurrentItem() + 1;
