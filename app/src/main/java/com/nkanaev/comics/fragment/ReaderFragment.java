@@ -82,6 +82,8 @@ public class ReaderFragment extends Fragment implements View.OnTouchListener {
     private File mPrevFile;
     private File mNextFile;
 
+    private boolean mUserHasScrolled = false;
+
     public enum Mode {
         MODE_LIBRARY,
         MODE_BROWSER;
@@ -311,6 +313,10 @@ public class ReaderFragment extends Fragment implements View.OnTouchListener {
         mWebtoonListView.setOnScrollListener(new AbsListView.OnScrollListener() {
             @Override
             public void onScrollStateChanged(AbsListView view, int scrollState) {
+                if (scrollState == SCROLL_STATE_TOUCH_SCROLL || scrollState == SCROLL_STATE_FLING) {
+                    mUserHasScrolled = true;
+                }
+
                 if (scrollState == SCROLL_STATE_FLING) {
                     mPicasso.pauseTag(ReaderFragment.this.getActivity());
                 } else {
@@ -324,7 +330,6 @@ public class ReaderFragment extends Fragment implements View.OnTouchListener {
                     int lastVisibleItem = firstVisibleItem + visibleItemCount - 1;
                     View lastChild = view.getChildAt(visibleItemCount - 1);
 
-                    // Check if the user has scrolled all the way to the bottom edge
                     boolean atBottom = (lastVisibleItem == totalItemCount - 1)
                             && lastChild != null
                             && (lastChild.getBottom() <= view.getHeight());
@@ -445,14 +450,30 @@ public class ReaderFragment extends Fragment implements View.OnTouchListener {
         }
         return super.onOptionsItemSelected(item);
     }
-    private void setCurrentPage(int page) {
-        page = Math.max(1, Math.min(page, mParser.numPages()));
+    private void setCurrentPage(final int page) {
+        final int targetPage = Math.max(1, Math.min(page, mParser.numPages()));
         if (mIsWebtoonMode) {
-            mWebtoonListView.setSelection(page - 1);
+            final int targetIndex = targetPage - 1;
+            mWebtoonListView.setSelection(targetIndex);
+
+            // Re-anchor after initial layout/image heights settle so above-viewport strips don't push the target down
+            mWebtoonListView.post(new Runnable() {
+                @Override
+                public void run() {
+                    if (mWebtoonListView == null) return;
+                    if (targetPage == mParser.numPages()) {
+                        // Pin strictly to the very bottom edge of the final strip
+                        mWebtoonListView.setSelectionFromTop(targetIndex, -10000);
+                    } else {
+                        mWebtoonListView.setSelection(targetIndex);
+                    }
+                    updateNavUI(targetPage);
+                }
+            });
         } else {
-            mViewPager.setCurrentItem(page - 1);
+            mViewPager.setCurrentItem(targetPage - 1);
         }
-        updateNavUI(page);
+        updateNavUI(targetPage);
     }
     private void updateNavUI(int page) {
         String navPage = page + "/" + mParser.numPages();
@@ -512,6 +533,9 @@ public class ReaderFragment extends Fragment implements View.OnTouchListener {
                         public void onSuccess() {
                             holder.progressBar.setVisibility(View.GONE);
                             holder.imageView.setVisibility(View.VISIBLE);
+                            if (!mUserHasScrolled && mPageSeekBar.getProgress() + 1 == mParser.numPages()) {
+                                mWebtoonListView.setSelectionFromTop(mParser.numPages() - 1, -10000);
+                            }
                         }
 
                         @Override
