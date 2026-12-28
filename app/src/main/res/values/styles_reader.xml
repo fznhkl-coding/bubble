@@ -2,5 +2,7 @@
 <resources>
     <style name="ReaderTheme" parent="AppTheme">
         <item name="colorPrimaryDark">@color/dark_semitransparent</item>
+        <item name="android:windowTranslucentStatus">true</item>
+        <item name="android:fitsSystemWindows">false</item>
     </style>
 </resources>

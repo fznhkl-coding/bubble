@@ -256,6 +256,17 @@ public class ReaderFragment extends Fragment implements View.OnTouchListener {
     public View onCreateView(LayoutInflater inflater, ViewGroup container, Bundle savedInstanceState) {
         final View view = inflater.inflate(R.layout.fragment_reader, container, false);
 
+        final Toolbar toolbar = (Toolbar) getActivity().findViewById(R.id.toolbar_reader);
+        if (toolbar != null && Utils.isKitKatOrLater()) {
+            int statusBarHeight = getStatusBarHeight();
+            toolbar.setPadding(
+                    toolbar.getPaddingLeft(),
+                    statusBarHeight,
+                    toolbar.getPaddingRight(),
+                    toolbar.getPaddingBottom()
+            );
+        }
+
         mPageNavLayout = (LinearLayout) view.findViewById(R.id.pageNavLayout);
         mPageNavTextView = (TextView) mPageNavLayout.findViewById(R.id.pageNavTextView);
         mPrevChapterButton = (ImageButton) mPageNavLayout.findViewById(R.id.prevChapterButton);
@@ -343,12 +354,10 @@ public class ReaderFragment extends Fragment implements View.OnTouchListener {
             }
         });
         if (Utils.isKitKatOrLater()) {
-            Resources resources = getActivity().getResources();
-            int resourceId = resources.getIdentifier("navigation_bar_height", "dimen", "android");
-            if (resourceId > 0) {
-                int navBarheight = resources.getDimensionPixelSize(resourceId);
+            int navBarHeight = getNavigationBarHeight();
+            if (navBarHeight > 0) {
                 FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) mPageNavLayout.getLayoutParams();
-                params.bottomMargin = navBarheight + 80;
+                params.bottomMargin = navBarHeight;
                 mPageNavLayout.setLayoutParams(params);
             }
         }
@@ -388,6 +397,11 @@ public class ReaderFragment extends Fragment implements View.OnTouchListener {
                 menu.findItem(R.id.view_mode_fit_width).setChecked(true);
                 break;
         }
+    }
+    @Override
+    public void onResume() {
+        super.onResume();
+        setFullscreen(mIsFullscreen, false);
     }
     @Override
     public void onPause() {
@@ -743,23 +757,34 @@ public class ReaderFragment extends Fragment implements View.OnTouchListener {
                 });
             }
 
-            if (duration == 0) {
-                mPageNavLayout.setAlpha(0f);
-                mPageNavLayout.setVisibility(View.INVISIBLE);
-            } else {
-                mPageNavLayout.animate()
-                        .alpha(0f)
-                        .setDuration(duration)
-                        .withEndAction(new Runnable() {
-                            @Override
-                            public void run() {
-                                if (mIsFullscreen) {
-                                    mPageNavLayout.setVisibility(View.INVISIBLE);
-                                }
-                            }
-                        })
-                        .start();
-            }
+            mPageNavLayout.post(new Runnable() {
+                @Override
+                public void run() {
+                    if (!mIsFullscreen) return;
+                    FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) mPageNavLayout.getLayoutParams();
+                    int navHeight = mPageNavLayout.getHeight() > 0 ? mPageNavLayout.getHeight() : 250;
+                    int hideBottomY = navHeight + params.bottomMargin;
+
+                    if (duration == 0) {
+                        mPageNavLayout.setTranslationY(hideBottomY);
+                        mPageNavLayout.setVisibility(View.INVISIBLE);
+                    } else {
+                        mPageNavLayout.animate()
+                                .translationY(hideBottomY)
+                                .setDuration(duration)
+                                .setInterpolator(new AccelerateInterpolator())
+                                .withEndAction(new Runnable() {
+                                    @Override
+                                    public void run() {
+                                        if (mIsFullscreen) {
+                                            mPageNavLayout.setVisibility(View.INVISIBLE);
+                                        }
+                                    }
+                                })
+                                .start();
+                    }
+                }
+            });
 
             int flag =
                     View.SYSTEM_UI_FLAG_LAYOUT_STABLE
@@ -782,20 +807,25 @@ public class ReaderFragment extends Fragment implements View.OnTouchListener {
                     toolbar.setVisibility(View.VISIBLE);
                 }
                 toolbar.animate()
-                        .translationY(0f) // Flush right against the bottom of the notification bar
+                        .translationY(0f)
                         .setDuration(duration)
                         .setInterpolator(new DecelerateInterpolator())
                         .start();
             }
 
             mPageNavLayout.animate().cancel();
+            FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) mPageNavLayout.getLayoutParams();
+            int navHeight = mPageNavLayout.getHeight() > 0 ? mPageNavLayout.getHeight() : 250;
+            int hideBottomY = navHeight + params.bottomMargin;
+
             if (mPageNavLayout.getVisibility() != View.VISIBLE) {
-                mPageNavLayout.setAlpha(0f);
+                mPageNavLayout.setTranslationY(hideBottomY);
                 mPageNavLayout.setVisibility(View.VISIBLE);
             }
             mPageNavLayout.animate()
-                    .alpha(1f)
+                    .translationY(0f)
                     .setDuration(duration)
+                    .setInterpolator(new DecelerateInterpolator())
                     .start();
 
             int flag =
@@ -811,4 +841,33 @@ public class ReaderFragment extends Fragment implements View.OnTouchListener {
     private boolean isFullscreen() {
         return mIsFullscreen;
     }
+
+    private int getNavigationBarHeight() {
+        Resources resources = getActivity().getResources();
+
+        // 1. Check if the device's system config actually enables a soft navigation bar
+        int showNavBarId = resources.getIdentifier("config_showNavigationBar", "bool", "android");
+        boolean hasSoftNavBar = (showNavBarId > 0) && resources.getBoolean(showNavBarId);
+
+        // 2. Fallback check: compare real screen height vs. usable display height
+        if (!hasSoftNavBar && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.JELLY_BEAN_MR1) {
+            android.view.Display display = getActivity().getWindowManager().getDefaultDisplay();
+            android.util.DisplayMetrics realMetrics = new android.util.DisplayMetrics();
+            display.getRealMetrics(realMetrics);
+
+            android.util.DisplayMetrics displayMetrics = new android.util.DisplayMetrics();
+            display.getMetrics(displayMetrics);
+
+            hasSoftNavBar = (realMetrics.heightPixels - displayMetrics.heightPixels) > 0
+                    || (realMetrics.widthPixels - displayMetrics.widthPixels) > 0;
+        }
+
+        if (!hasSoftNavBar) {
+            return 0;
+        }
+
+        int resourceId = resources.getIdentifier("navigation_bar_height", "dimen", "android");
+        return (resourceId > 0) ? resources.getDimensionPixelSize(resourceId) : 0;
+    }
+
 }
