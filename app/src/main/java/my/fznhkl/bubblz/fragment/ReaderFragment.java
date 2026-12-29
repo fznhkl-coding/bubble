@@ -20,7 +20,7 @@ import android.support.v4.view.ViewPager;
 import android.support.v4.view.PagerAdapter;
 
 import my.fznhkl.bubblz.Constants;
-import com.fznhkl.bubblz.R;
+import my.fznhkl.bubblz.R;
 import my.fznhkl.bubblz.managers.LocalComicHandler;
 import my.fznhkl.bubblz.managers.Utils;
 import my.fznhkl.bubblz.model.Comic;

@@ -27,7 +27,7 @@ import com.mikepenz.aboutlibraries.ui.LibsFragment;
 
 import my.fznhkl.bubblz.fragment.BrowserFragment;
 import my.fznhkl.bubblz.fragment.LibraryFragment;
-import com.fznhkl.bubblz.R;
+import my.fznhkl.bubblz.R;
 import my.fznhkl.bubblz.managers.LocalCoverHandler;
 
 import java.lang.reflect.Method;

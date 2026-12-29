@@ -9,7 +9,7 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.*;
-import com.fznhkl.bubblz.R;
+import my.fznhkl.bubblz.R;
 import my.fznhkl.bubblz.activity.ReaderActivity;
 import my.fznhkl.bubblz.managers.Utils;
 

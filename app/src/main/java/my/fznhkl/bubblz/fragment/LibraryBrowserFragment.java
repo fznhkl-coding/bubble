@@ -12,7 +12,7 @@ import android.view.*;
 import android.widget.*;
 import android.support.v7.widget.SearchView;
 
-import com.fznhkl.bubblz.R;
+import my.fznhkl.bubblz.R;
 import my.fznhkl.bubblz.activity.MainActivity;
 import my.fznhkl.bubblz.activity.ReaderActivity;
 import my.fznhkl.bubblz.managers.LocalCoverHandler;

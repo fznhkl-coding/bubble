@@ -15,7 +15,7 @@ import android.support.v4.app.Fragment;
 import android.support.v4.widget.SwipeRefreshLayout;
 
 import my.fznhkl.bubblz.Constants;
-import com.fznhkl.bubblz.R;
+import my.fznhkl.bubblz.R;
 import my.fznhkl.bubblz.activity.MainActivity;
 import my.fznhkl.bubblz.managers.LocalCoverHandler;
 import my.fznhkl.bubblz.managers.Scanner;

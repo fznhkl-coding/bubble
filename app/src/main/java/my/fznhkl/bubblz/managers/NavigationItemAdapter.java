@@ -10,7 +10,7 @@ import android.widget.TextView;
 
 import java.util.ArrayList;
 
-import com.fznhkl.bubblz.R;
+import my.fznhkl.bubblz.R;
 
 
 public class NavigationItemAdapter extends ArrayAdapter<NavigationItem> {
