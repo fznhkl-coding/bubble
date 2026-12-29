@@ -1,26 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-          package="com.nkanaev.comics">
+          package="com.fznhkl.bubblz">
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
     <application android:label="@string/app_name"
                  android:icon="@drawable/ic_launcher"
                  android:theme="@style/AppTheme"
                  android:largeHeap="true">
-        <activity android:name=".activity.MainActivity"
+        <activity android:name="com.fznhkl.bubblz.my.fznhkl.bubblz.activity.MainActivity"
                   android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
-        <activity android:name=".activity.ReaderActivity"
+        <activity android:name="com.fznhkl.bubblz.my.fznhkl.bubblz.activity.ReaderActivity"
                   android:label="@string/app_name"
-                  android:parentActivityName=".activity.MainActivity"
+                  android:parentActivityName="com.fznhkl.bubblz.my.fznhkl.bubblz.activity.MainActivity"
                   android:theme="@style/ReaderTheme">
 
             <meta-data android:name="android.support.PARENT_ACTIVITY"
-                       android:value=".activity.MainActivity" />
+                       android:value="com.fznhkl.bubblz.my.fznhkl.bubblz.activity.MainActivity" />
         </activity>
     </application>
 </manifest>

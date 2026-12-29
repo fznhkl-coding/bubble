@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">버블</string>
+    <string name="app_name">버블즈</string>
     <string name="action_refresh">새로고침</string>
     <string name="action_settings">설정</string>
     <string name="action_view_mode">보기 방식</string>

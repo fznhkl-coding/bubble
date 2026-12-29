@@ -13,7 +13,7 @@ android {
     versionProps.load(new FileInputStream(file('version.properties')))
 
     defaultConfig {
-        applicationId "com.nkanaev.comics"
+        applicationId "my.fznhkl.bubblz"
         minSdkVersion 16
         targetSdkVersion 22
 

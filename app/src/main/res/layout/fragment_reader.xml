@@ -11,7 +11,7 @@
         android:layout_height="match_parent"
         android:clipToPadding="false"/>
 
-    <com.nkanaev.comics.view.ZoomableListView
+    <my.fznhkl.bubblz.view.ZoomableListView
         android:id="@+id/webtoonListView"
         android:layout_width="match_parent"
         android:layout_height="match_parent"

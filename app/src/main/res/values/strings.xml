@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Bubble</string>
+    <string name="app_name">BubblZ</string>
     <string name="app_description"><![CDATA[
         Android comic reader<br/>
         A fork of <a href="https://github.com/GDXN/bubble>GDXN's Bubble</a> on Github.
